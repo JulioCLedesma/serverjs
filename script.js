@@ -195,6 +195,7 @@ async function safeJson(res){
 // Eventos
 // ==========================
 document.addEventListener('DOMContentLoaded', async ()=>{
+    try {
     // Llenar selects
     fillSelect(selects.nivel, NIVELES);
     fillSelect(selects.relacion, RELACIONES);
@@ -205,6 +206,10 @@ document.addEventListener('DOMContentLoaded', async ()=>{
     fillSelect(selects.fArea, AREAS, true);
 
     await list();
+  } catch (err) {
+    console.error('Error inicializando la UI:', err);
+    toast('Error inicializando la app', 'error');
+  }
 });
 
 $('#btnReload').addEventListener('click', list);
