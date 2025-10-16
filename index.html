@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Enfermeras — CRUD (Cliente)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Actividad Integradora — CURD + API Enfermeras</h1>
+    <span class="badge">Base: SQLite</span>
+    <span class="badge">Express + CORS</span>
+    <span class="badge">SPA Vanilla JS</span>
+  </header>
+
+  <div class="container">
+    <div class="grid">
+      <!-- Formulario -->
+      <section class="card" id="formCard">
+        <h2 id="formTitle">Crear enfermera</h2>
+        <form id="form">
+          <input type="hidden" id="id" />
+
+          <div class="row">
+            <div>
+              <label for="nombre">Nombre*</label>
+              <input id="nombre" placeholder="Ana Pérez" required minlength="3" />
+            </div>
+            <div>
+              <label for="cedula">Cédula (opcional)</label>
+              <input id="cedula" placeholder="111111" />
+            </div>
+          </div>
+
+          <div class="row mt-10">
+            <div>
+              <label for="nivel">Nivel profesional*</label>
+              <select id="nivel" required></select>
+            </div>
+            <div>
+              <label for="relacion">Relación laboral*</label>
+              <select id="relacion" required></select>
+            </div>
+          </div>
+
+          <div class="row mt-10">
+            <div>
+              <label for="area">Área*</label>
+              <select id="area" required></select>
+            </div>
+            <div></div>
+          </div>
+
+          <div class="actions mt-12">
+            <button class="btn primary" id="btnSave" type="submit">Guardar</button>
+            <button class="btn" id="btnReset" type="button">Limpiar</button>
+            <button class="btn hidden" id="btnCancelEdit" type="button">Cancelar edición</button>
+          </div>
+
+          <p class="small muted mt-10">
+            *Campos obligatorios. Validamos contra catálogos del dominio (nivel, relación, área).
+          </p>
+        </form>
+      </section>
+
+      <!-- Listado / Filtros -->
+      <section class="card">
+        <h2>Listado</h2>
+        <div class="toolbar">
+          <div class="group flex-1">
+            <div class="flex-2">
+              <label for="q">Búsqueda (nombre o cédula)</label>
+              <input id="q" placeholder="Buscar..." />
+            </div>
+            <div class="flex-1">
+              <label for="fNivel">Nivel</label>
+              <select id="fNivel"></select>
+            </div>
+            <div class="flex-1">
+              <label for="fRelacion">Relación</label>
+              <select id="fRelacion"></select>
+            </div>
+            <div class="flex-1">
+              <label for="fArea">Área</label>
+              <select id="fArea"></select>
+            </div>
+          </div>
+          <button class="btn" id="btnClearFilters" type="button">Limpiar filtros</button>
+          <button class="btn success" id="btnReload" type="button">Recargar</button>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="w-48">ID</th>
+                <th>Nombre</th>
+                <th>Profesional</th>
+                <th>Relación</th>
+                <th>Área</th>
+                <th>Cédula</th>
+                <th class="right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div id="empty" class="empty hidden">Sin resultados</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="card small">
+      <div>
+        <strong>Endpoints usados</strong>:
+        GET /enfermeras, GET /enfermeras/:id, POST /enfermeras, PUT /enfermeras/:id,
+        PATCH /enfermeras/:id (no obligatorio aquí), DELETE /enfermeras/:id
+      </div>
+      <div class="muted mt-6">
+        Universidad de Guadalajara - CUCEI "VIRTUAL" -  Licenciatura en Desarrllo de Sistemas Web <br>
+        Asesor: Mtro. José Francisco Jafet Pérez López. Alumno: Julio Cesar Ledesma Martínez <br>
+        Zapopan, Jalisco a 09 de octubre de 2025 <br>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
