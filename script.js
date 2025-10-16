@@ -2,7 +2,7 @@
 // ==========================
 // Config
 // ==========================
-const API = `${location.origin}`;
+const API = location.origin;
 
 // Catálogos (deben reflejar los del servidor)
 const NIVELES = ['Licenciatura','Especialidad','Maestría','Doctorado'];
