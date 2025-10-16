@@ -1,19 +1,30 @@
 // server.js
-// API REST CRUD para "Enfermeras" con Express + CORS + SQLite
+// API REST CRUD para "Enfermeras" con Express + (opcional) CORS + SQLite
+// Servimos también el frontend (index.html, script.js, styles.css) en la misma origin.
 
+// ---------- Dependencias ----------
 const express = require('express');
-const cors = require('cors');
+const cors = require('cors'); // opcional si sirves frontend+API en la misma origin
 const sqlite3 = require('sqlite3').verbose();
+const path = require('path');
 
+// ---------- App / Config ----------
 const app = express();
 const PORT = process.env.PORT || 8080;
 
+// Si en algún momento deseas persistencia real en Railway (con Volume),
+// podrás apuntar aquí: DB_PATH=/data/enfermeria.db
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'enfermeria.db');
+
 // ---------- Middleware ----------
+/**
+ * Si frontend y API están en la misma origin, CORS no es necesario.
+ * Puedes comentar la siguiente línea si lo deseas.
+ */
 app.use(cors());
 app.use(express.json());
 
-// 👉 Servir estáticos desde la raíz del repo
-const path = require('path');
+// Servir estáticos desde la raíz del repo (index.html, script.js, styles.css)
 app.use(express.static(path.join(__dirname)));
 
 // ---------- Catálogos / enums del dominio ----------
@@ -26,45 +37,80 @@ const RELACIONES = new Set([
 ]);
 const AREAS = new Set(['Adultos', 'Pediatrías', 'Quirófanos', 'Ginecología', 'Otros']);
 
-// ---------- Base de datos (SQLite con persistencia en archivo) ----------
-const db = new sqlite3.Database('./enfermeria.db');
+// ---------- Base de datos ----------
+const db = new sqlite3.Database(DB_PATH);
 
-db.serialize(() => {
-  db.run(`
-    CREATE TABLE IF NOT EXISTS enfermeras (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      nombre TEXT NOT NULL,
-      nivel_profesional TEXT NOT NULL,
-      relacion_laboral TEXT NOT NULL,
-      area TEXT NOT NULL,
-      cedula TEXT,                 -- opcional (puedes marcarla UNIQUE si quieres)
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )
-  `);
+function initDbAndStart() {
+  db.serialize(() => {
+    // Robustez en cloud / contenedor:
+    db.run('PRAGMA journal_mode = WAL;');
+    db.run('PRAGMA busy_timeout = 2000;');
 
-  // Semilla inicial si la tabla está vacía
-  db.get('SELECT COUNT(*) AS c FROM enfermeras', (err, row) => {
-    if (err) return console.error('Error contando registros:', err);
-    if (row.c === 0) {
-      const stmt = db.prepare(`
-        INSERT INTO enfermeras (nombre, nivel_profesional, relacion_laboral, area, cedula)
-        VALUES (?, ?, ?, ?, ?)
-      `);
-      [
-        ['Ana Pérez', 'Licenciatura', 'Enfermera General', 'Adultos', '111111'],
-        ['Lucero Gómez', 'Especialidad', 'Enfermera Especialista', 'Quirófanos', '222222'],
-        ['Erika Ramos', 'Maestría', 'Enfermera Jefe de Servicios', 'Ginecología', '333333'],
-        ['Julio Ledesma', 'Licenciatura', 'Auxiliar de Enfermería', 'Pediatrías', '444444']
-      ].forEach(r => stmt.run(r));
-      stmt.finalize();
-      console.log('⚙️  Semilla insertada en "enfermeras".');
-    }
+    db.run(
+      `
+      CREATE TABLE IF NOT EXISTS enfermeras (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nombre TEXT NOT NULL,
+        nivel_profesional TEXT NOT NULL,
+        relacion_laboral TEXT NOT NULL,
+        area TEXT NOT NULL,
+        cedula TEXT,                 -- opcional (puedes marcarla UNIQUE si lo requieres)
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+      `,
+      (err) => {
+        if (err) {
+          console.error('❌ Error creando tabla:', err.message);
+          process.exit(1);
+        }
+
+        // Semilla segura: arrancar el servidor SOLO después de insertar (si aplica)
+        db.get('SELECT COUNT(*) AS c FROM enfermeras', (err2, row) => {
+          if (err2) {
+            console.error('❌ Error contando registros:', err2.message);
+            return startServer(); // arrancamos de todos modos
+          }
+
+          const count = row?.c ?? 0;
+          if (count === 0) {
+            const stmt = db.prepare(
+              `
+              INSERT INTO enfermeras (nombre, nivel_profesional, relacion_laboral, area, cedula)
+              VALUES (?, ?, ?, ?, ?)
+              `
+            );
+
+            [
+              ['Ana Pérez', 'Licenciatura', 'Enfermera General', 'Adultos', '111111'],
+              ['Lucero Gómez', 'Especialidad', 'Enfermera Especialista', 'Quirófanos', '222222'],
+              ['Erika Ramos', 'Maestría', 'Enfermera Jefe de Servicios', 'Ginecología', '333333'],
+              ['Julio Ledesma', 'Licenciatura', 'Auxiliar de Enfermería', 'Pediatrías', '444444']
+            ].forEach((r) => stmt.run(r));
+
+            stmt.finalize((err3) => {
+              if (err3) {
+                console.error('⚠️ Semilla insertada con advertencias:', err3.message);
+              } else {
+                console.log('✳️ Semilla insertada en "enfermeras".');
+              }
+              startServer();
+            });
+          } else {
+            console.log(`ℹ️ Tabla "enfermeras" ya tenía ${count} filas. Sin semilla.`);
+            startServer();
+          }
+        });
+      }
+    );
   });
-});
+}
 
 // ---------- Utilidades de validación ----------
-function validatePayload({ nombre, nivel_profesional, relacion_laboral, area }, { partial = false } = {}) {
+function validatePayload(
+  { nombre, nivel_profesional, relacion_laboral, area },
+  { partial = false } = {}
+) {
   const errors = [];
 
   // En PUT/POST (partial=false) pedimos todo; en PATCH (partial=true) solo validamos lo presente
@@ -137,8 +183,11 @@ app.get('/enfermeras', (req, res) => {
 app.get('/enfermeras/:id', (req, res) => {
   const id = Number(req.params.id);
   db.get(
-    `SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
-     FROM enfermeras WHERE id = ?`,
+    `
+    SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
+    FROM enfermeras
+    WHERE id = ?
+    `,
     [id],
     (err, row) => {
       if (err) return res.status(500).json({ error: 'Error consultando BD', detail: err.message });
@@ -161,10 +210,12 @@ app.post('/enfermeras', (req, res) => {
   `;
   db.run(sql, [nombre, nivel_profesional, relacion_laboral, area, cedula || null], function (err) {
     if (err) return res.status(500).json({ error: 'Error insertando', detail: err.message });
-    // this.lastID es el id insertado
     db.get(
-      `SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
-       FROM enfermeras WHERE id = ?`,
+      `
+      SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
+      FROM enfermeras
+      WHERE id = ?
+      `,
       [this.lastID],
       (err2, row) => {
         if (err2) return res.status(500).json({ error: 'Insertado pero no se pudo leer', detail: err2.message });
@@ -174,7 +225,7 @@ app.post('/enfermeras', (req, res) => {
   });
 });
 
-// UPDATE (reemplazo total) con PUT
+// UPDATE total (PUT)
 app.put('/enfermeras/:id', (req, res) => {
   const id = Number(req.params.id);
   const payload = req.body;
@@ -193,8 +244,11 @@ app.put('/enfermeras/:id', (req, res) => {
     if (this.changes === 0) return res.status(404).json({ error: 'No encontrada' });
 
     db.get(
-      `SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
-       FROM enfermeras WHERE id = ?`,
+      `
+      SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
+      FROM enfermeras
+      WHERE id = ?
+      `,
       [id],
       (err2, row) => {
         if (err2) return res.status(500).json({ error: 'Actualizada pero no se pudo leer', detail: err2.message });
@@ -204,7 +258,7 @@ app.put('/enfermeras/:id', (req, res) => {
   });
 });
 
-// UPDATE parcial con PATCH (solo lo que se envíe)
+// UPDATE parcial (PATCH)
 app.patch('/enfermeras/:id', (req, res) => {
   const id = Number(req.params.id);
   const payload = req.body;
@@ -213,7 +267,6 @@ app.patch('/enfermeras/:id', (req, res) => {
   const errors = validatePayload(payload, { partial: true });
   if (errors.length) return res.status(400).json({ errors });
 
-  // Construcción dinámica del SET
   const allowed = ['nombre', 'nivel_profesional', 'relacion_laboral', 'area', 'cedula'];
   const sets = [];
   const params = [];
@@ -241,8 +294,11 @@ app.patch('/enfermeras/:id', (req, res) => {
     if (this.changes === 0) return res.status(404).json({ error: 'No encontrada' });
 
     db.get(
-      `SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
-       FROM enfermeras WHERE id = ?`,
+      `
+      SELECT id, nombre, nivel_profesional, relacion_laboral, area, cedula, created_at, updated_at
+      FROM enfermeras
+      WHERE id = ?
+      `,
       [id],
       (err2, row) => {
         if (err2) return res.status(500).json({ error: 'Actualizada pero no se pudo leer', detail: err2.message });
@@ -262,12 +318,30 @@ app.delete('/enfermeras/:id', (req, res) => {
   });
 });
 
-// ---------- Salud / raíz ----------
+// ---------- Health & raíz ----------
+
+// Health check (útil para probes)
+app.get('/health', (_req, res) => res.json({ ok: true }));
+
+// Raíz: servir la SPA
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// ---------- Start ----------
-app.listen(PORT, () => {
-  console.log(`🚀 Servidor escuchando en http://localhost:${PORT}`);
-});
+// ---------- Start / Shutdown ----------
+function startServer() {
+  app.listen(PORT, () => {
+    console.log(`🚀 Servidor escuchando en http://localhost:${PORT}`);
+    console.log(`🗄️  DB_PATH: ${DB_PATH}`);
+  });
+}
+
+function shutdown() {
+  console.log('⏹️  Cerrando DB...');
+  db.close(() => process.exit(0));
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+// Inicializar DB (migración + semilla) y arrancar servidor
+initDbAndStart();
