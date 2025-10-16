@@ -2,7 +2,8 @@
 // ==========================
 // Config
 // ==========================
-const API = location.origin;
+//const API = location.origin;
+const API = '';
 
 // Catálogos (deben reflejar los del servidor)
 const NIVELES = ['Licenciatura','Especialidad','Maestría','Doctorado'];
@@ -136,14 +137,6 @@ function renderList(rows){
     $tbody.innerHTML = rows.map(rowTemplate).join('');
     $empty.style.display = rows.length ? 'none' : 'block';
 }
-
-function shutdown() {
-  console.log('Cerrando DB...');
-  db.close(() => process.exit(0));
-}
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
-
 
 async function create(payload){
     const res = await fetch(`${API}/enfermeras`, {
