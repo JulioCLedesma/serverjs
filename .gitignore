@@ -1,6 +1,12 @@
 # .gitignore
 node_modules/
-enfermeria.db
+/enfermeria.db
+/*.db
+/*.db-wal
+/*.db-shm
+/data/*.db
+/data/*.db-wal
+/data/*.db-shm
 dist/
 coverage/
 *.zip
